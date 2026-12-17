@@ -5,18 +5,24 @@ jobs:
   build:
     runs-on: macos-26
     steps:
-      - name: Checkout upstream main
+      - name: Checkout language-pack branch
         uses: actions/checkout@v4
         with:
-          repository: robbietilton/Editroom
-          ref: main
-          fetch-depth: 0
-      - name: Merge language-pack PR branch
+          repository: yunduandk/Editroom
+          ref: feature/language-packs
+      - name: Patch macOS 27-only APIs for current SDK
         run: |
-          git config user.email "build@local"
-          git config user.name "build"
-          git fetch https://github.com/yunduandk/Editroom.git feature/language-packs
-          git merge --no-edit FETCH_HEAD || { git status; git diff --name-only --diff-filter=U; exit 1; }
+          python3 - <<'PY'
+          import re
+          p='Editroom/App/SelfTest.swift'; s=open(p).read()
+          s=s.replace('kVTProfileLevel_HEVC_Main10_AutoLevel','"HEVC_Main10_AutoLevel"')
+          s=s.replace('kVTProfileLevel_HEVC_Main_AutoLevel','"HEVC_Main_AutoLevel"')
+          open(p,'w').write(s)
+          p='Editroom/Engine/SceneTags.swift'; s=open(p).read()
+          s=re.sub(r'nonisolated static func describe\(_ image: CGImage\) async -> \[String\]\? \{.*?\n    \}\n', 'nonisolated static func describe(_ image: CGImage) async -> [String]? { return nil }\n', s, flags=re.S)
+          open(p,'w').write(s)
+          print('patched')
+          PY
           test -f Editroom/Resources/Editroom-zh-Hans.json
       - name: Build unsigned Release
         run: |
