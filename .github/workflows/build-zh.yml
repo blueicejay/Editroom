@@ -29,7 +29,7 @@ jobs:
           import re
           p = pathlib.Path("Editroom/Engine/SceneTags.swift"); s = p.read_text()
           s2, n = re.subn(r"let pickIndices = Array\(Set\(\(0\.\.<pickCount\).*?\}\)\)\.sorted\(\)",
-              "var pickSet = Set<Int>()\n        for i in 0..<pickCount { pickSet.insert(min(frames.count - 1, Int((Double(i) + 0.5) * Double(frames.count) / Double(pickCount)))) }\n        let pickIndices: [Int] = pickSet.sorted()",
+              "var pickSet = Set<Int>()\n        let totalFrames: Double = Double(frames.count)\n        let picks: Double = Double(pickCount)\n        for i in 0..<pickCount { let pos: Double = (Double(i) + 0.5) * totalFrames / picks; var idx: Int = Int(pos); if idx > frames.count - 1 { idx = frames.count - 1 }; pickSet.insert(idx) }\n        let pickIndices: [Int] = pickSet.sorted()",
               s, flags=re.S)
           assert n == 1, "pickIndices patch failed"
           p.write_text(s2); print("patched pickIndices")
