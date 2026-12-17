@@ -10,26 +10,43 @@ jobs:
         with:
           repository: yunduandk/Editroom
           ref: feature/language-packs
-      - name: Patch macOS 27-only APIs for current SDK
+      - name: Verify Chinese pack present
+        run: test -f Editroom/Resources/Editroom-zh-Hans.json
+      - name: Patch sources for runner SDK
         run: |
           python3 - <<'PY'
+          import pathlib
+          def sub(path, old, new):
+              p = pathlib.Path(path); s = p.read_text()
+              assert old in s, f"NOT FOUND in {path}: {old[:80]}"
+              p.write_text(s.replace(old, new, 1)); print("patched", path)
+          sub("Editroom/App/SelfTest.swift",
+              "AVVideoCompressionPropertiesKey: [AVVideoProfileLevelKey: (hlg ? kVTProfileLevel_HEVC_Main10_AutoLevel : kVTProfileLevel_HEVC_Main_AutoLevel) as String,",
+              "AVVideoCompressionPropertiesKey: [")
+          p = pathlib.Path("Editroom/Engine/SceneTags.swift"); s = p.read_text()
+          assert s.count("#if canImport(FoundationModels)") == 2
+          p.write_text(s.replace("#if canImport(FoundationModels)", "#if false // disabled: macOS 27 API not in runner SDK")); print("patched SceneTags x2")
           import re
-          p='Editroom/App/SelfTest.swift'; s=open(p).read()
-          s=s.replace('kVTProfileLevel_HEVC_Main10_AutoLevel','"HEVC_Main10_AutoLevel"')
-          s=s.replace('kVTProfileLevel_HEVC_Main_AutoLevel','"HEVC_Main_AutoLevel"')
-          open(p,'w').write(s)
-          p='Editroom/Engine/SceneTags.swift'; s=open(p).read()
-          s=re.sub(r'nonisolated static func describe\(_ image: CGImage\) async -> \[String\]\? \{.*?\n    \}\n', 'nonisolated static func describe(_ image: CGImage) async -> [String]? { return nil }\n', s, flags=re.S)
-          open(p,'w').write(s)
-          print('patched')
+          p = pathlib.Path("Editroom/Engine/SceneTags.swift"); s = p.read_text()
+          s2, n = re.subn(r"let pickIndices = Array\(Set\(\(0\.\.<pickCount\).*?\}\)\)\.sorted\(\)",
+              "var pickSet = Set<Int>()\n        for i in 0..<pickCount { pickSet.insert(min(frames.count - 1, Int((Double(i) + 0.5) * Double(frames.count) / Double(pickCount)))) }\n        let pickIndices: [Int] = pickSet.sorted()",
+              s, flags=re.S)
+          assert n == 1, "pickIndices patch failed"
+          p.write_text(s2); print("patched pickIndices")
+          p = pathlib.Path("Editroom/Engine/SourceColor.swift"); s = p.read_text()
+          s2, n = re.subn(r"private static func multiply\(_ a: Matrix, _ b: Matrix\) -> Matrix \{.*?\n    \}",
+              "private static func multiply(_ a: Matrix, _ b: Matrix) -> Matrix {\n        var out: Matrix = []\n        for r in 0..<3 { var row: [Double] = []; for c in 0..<3 { var sum: Double = 0; for k in 0..<3 { sum += a[r][k] * b[k][c] }; row.append(sum) }; out.append(row) }\n        return out\n    }",
+              s, flags=re.S)
+          assert n == 1, "multiply patch failed"
+          p.write_text(s2); print("patched multiply")
+          print("ALL PATCHES OK")
           PY
-          test -f Editroom/Resources/Editroom-zh-Hans.json
       - name: Build unsigned Release
         run: |
           set -o pipefail
           xcodebuild -project Editroom.xcodeproj -scheme Editroom -configuration Release \
             -destination 'platform=macOS,arch=arm64' \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build 2>&1 | tee build.log
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build 2>&1 | tee build.log || { grep -E 'error:' build.log | head -40 | while IFS= read -r l; do echo "::error::$l"; done; exit 65; }
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
