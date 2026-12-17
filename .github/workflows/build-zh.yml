@@ -14,8 +14,16 @@ jobs:
         run: test -f Editroom/Resources/Editroom-zh-Hans.json
       - name: Build unsigned Release
         run: |
+          set -o pipefail
           xcodebuild -project Editroom.xcodeproj -scheme Editroom -configuration Release \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+            -destination 'platform=macOS,arch=arm64' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build 2>&1 | tee build.log
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
       - name: Package app
         run: |
           APP=$(find build/Build/Products/Release -maxdepth 1 -name 'Editroom.app' | head -1)
