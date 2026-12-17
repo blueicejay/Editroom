@@ -3,15 +3,21 @@ on:
   workflow_dispatch:
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-26
     steps:
-      - name: Checkout language-pack branch
+      - name: Checkout upstream main
         uses: actions/checkout@v4
         with:
-          repository: yunduandk/Editroom
-          ref: feature/language-packs
-      - name: Verify Chinese pack present
-        run: test -f Editroom/Resources/Editroom-zh-Hans.json
+          repository: robbietilton/Editroom
+          ref: main
+          fetch-depth: 0
+      - name: Merge language-pack PR branch
+        run: |
+          git config user.email "build@local"
+          git config user.name "build"
+          git fetch https://github.com/yunduandk/Editroom.git feature/language-packs
+          git merge --no-edit FETCH_HEAD || { git status; git diff --name-only --diff-filter=U; exit 1; }
+          test -f Editroom/Resources/Editroom-zh-Hans.json
       - name: Build unsigned Release
         run: |
           set -o pipefail
