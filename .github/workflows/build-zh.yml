@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     steps:
       - name: Checkout language-pack branch
         uses: actions/checkout@v4
@@ -45,7 +45,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild -project Editroom.xcodeproj -scheme Editroom -configuration Release \
-            -destination 'platform=macOS,arch=arm64' \
+            -destination 'generic/platform=macOS' ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build 2>&1 | tee build.log || { grep -E 'error:' build.log | head -40 | while IFS= read -r l; do echo "::error::$l"; done; exit 65; }
       - name: Upload build log
         if: always()
